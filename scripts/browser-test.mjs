@@ -181,6 +181,25 @@ try {
   // launcher so a user can get to retry/help before messages have loaded.
   await context.route('https://chatgpt.com/**', route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/c/virtual-rows')) return route.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Virtual conversation</title>
+      <main id="thread" style="height:400px;overflow:auto"><div style="position:relative;height:2000px"><div id="rows">
+      <div data-virtualized-turn style="height:260px;contain:size;overflow:clip"><div data-turn-key="one"><div data-content-search-turn-key="one">
+      <div data-user-message-bubble>First prompt</div><div data-turn-activity-window><div data-markdown-text-style="assistant-message" style="height:200px">First reply</div></div>
+      </div></div></div>
+      <div data-virtualized-turn style="position:absolute;top:1600px"><div data-turn-key="last"><div data-content-search-turn-key="last"><div data-user-message-bubble>Last prompt</div><div data-markdown-text-style="assistant-message">Last reply</div></div></div></div>
+      </div></div></main>
+      <script>
+      const thread = document.querySelector('#thread'), rows = document.querySelector('#rows'), slot = rows.firstElementChild;
+      const activity = slot.querySelector('[data-turn-activity-window]'), reply = activity.firstElementChild;
+      thread.addEventListener('scroll', () => {
+        if (thread.scrollTop > 700) slot.remove();
+        else {
+          if (!slot.isConnected) rows.prepend(slot);
+          if (thread.scrollTop > 300) { activity.style.height = '200px'; activity.setAttribute('data-turn-activity-spacer',''); reply.remove(); }
+          else { activity.removeAttribute('data-turn-activity-spacer'); activity.style.height = ''; if (!reply.isConnected) activity.prepend(reply); }
+        }
+      });
+      </script>` });
     if (path.endsWith('/project')) return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Empty project · ChatGPT</title><main><p>Project conversations will appear here.</p></main>' });
     if (path.endsWith('/c/sticky-composer-wheel')) return route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>Sticky composer wheel repro · ChatGPT</title><style>
       *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font:15px/1.6 system-ui,sans-serif;color:#202522;background:#f6f7f6}
@@ -459,6 +478,30 @@ try {
   assert.deepEqual(referencedKinds, ['image', 'image', 'file'], 'placeholders keep the images between surrounding text and the PDF after them');
   assert.equal(projectCapture.conversation.media.find(item => item.filename === 'brief.pdf')?.kind, 'file');
 
+  const virtualPage = await context.newPage();
+  await virtualPage.goto('https://chatgpt.com/c/virtual-rows');
+  await openCapture(virtualPage);
+  const slot = virtualPage.locator('[data-virtualized-turn]').filter({ has: virtualPage.locator('[data-turn-key="one"]') });
+  const toggleTurn = slot.locator('.idea-capture-section-header button');
+  await toggleTurn.click();
+  assert.ok((await slot.boundingBox()).height < 100, 'collapse releases the reserved row height');
+  await toggleTurn.click();
+  assert.ok((await slot.boundingBox()).height >= 200, 'expand restores the full reply');
+  await closeCapture(virtualPage);
+  const scrollThread = top => virtualPage.locator('#thread').evaluate((thread, top) => { thread.scrollTop = top; }, top);
+  const retainedText = virtualPage.locator('[data-idea-capture-owned="retained-text"]');
+  await scrollThread(380);
+  await virtualPage.waitForFunction(() => document.querySelector('[data-turn-activity-spacer] [data-idea-capture-owned]')?.shadowRoot.textContent === 'First reply');
+  await scrollThread(900);
+  await virtualPage.waitForFunction(() => [...document.querySelectorAll('[data-idea-capture-owned="retained-text"]')].some(copy => copy.shadowRoot.textContent.includes('First prompt') && copy.shadowRoot.textContent.includes('First reply')));
+  await scrollThread(0);
+  await slot.locator('[data-markdown-text-style="assistant-message"]').waitFor();
+  assert.equal(await retainedText.count(), 0, 'native text replaces the fallback without duplication');
+  await scrollThread(380);
+  await retainedText.waitFor({ state: 'attached' });
+  await virtualPage.evaluate(() => history.pushState({}, '', '/c/next'));
+  await retainedText.waitFor({ state: 'detached' });
+  await virtualPage.close();
   // Exercise the screenshot's provider structure: no role, test ID, or article
   // labels; a nested scrolling #thread; a narrow first <main>; and centered
   // message content inside a full-width layout with sidebar and composer.
@@ -1526,6 +1569,8 @@ try {
     document.querySelector('main').innerHTML = '<div data-message-author-role="user">A fresh conversation begins.</div><div data-message-author-role="assistant">Its sections should reset.</div>';
   });
   await target.getByText('A fresh conversation begins.').waitFor();
+  await target.waitForFunction(() => document.querySelector('[data-idea-capture-owned="host"]').shadowRoot.querySelector('.panel-body').hidden);
+  await openCapture(target);
   await target.waitForFunction(() => document.querySelectorAll('.idea-capture-section-header').length === 1 && document.querySelector('.idea-capture-section-header input')?.checked === true);
   assert.equal(await target.locator('.idea-capture-section-header').count(), 1);
   await target.evaluate(() => {

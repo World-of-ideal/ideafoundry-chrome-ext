@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix section collapse and expansion in fixed-height ChatGPT rows. Keep previously displayed message text readable in the space ChatGPT reserves while scrolling.
+
 - Export source-backed React/HTML artifact previews as isolated, self-contained HTML with inline CSS/JavaScript and embedded resources; include packaged React, React DOM, Lucide, and Recharts runtimes.
 - Preserve artifact selection and placement, read accessible preview-frame source, and report missing source/dependencies instead of silently flattening interactive apps.
 - Add pixel-comparison, behavior, resource, selection, upload, and sandbox regressions; document supported source formats and source-initial-state replay.
