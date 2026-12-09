@@ -497,6 +497,10 @@ try {
   await scrollThread(0);
   await slot.locator('[data-markdown-text-style="assistant-message"]').waitFor();
   assert.equal(await retainedText.count(), 0, 'native text replaces the fallback without duplication');
+  await scrollThread(380);
+  await retainedText.waitFor({ state: 'attached' });
+  await virtualPage.evaluate(() => history.pushState({}, '', '/c/next'));
+  await retainedText.waitFor({ state: 'detached' });
   await virtualPage.close();
   // Exercise the screenshot's provider structure: no role, test ID, or article
   // labels; a nested scrolling #thread; a narrow first <main>; and centered

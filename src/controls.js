@@ -1165,7 +1165,7 @@ export function createCaptureControls(doc = document, win = window) {
     try {
       const nextRoute = win.location.href;
       if (route !== nextRoute) {
-        retained?.clear();
+        retained?.sync();
         restoreClasses();
         for (const header of headers.values()) header.remove(); headers.clear();
         selected.clear(); collapsed.clear(); shouldCollapse.clear(); sections = []; sectionMediaNodes.clear(); activeSectionId = null; preserveActiveSection = false; cachedContentBounds = null; geometryRoot = null; route = nextRoute;
@@ -1193,11 +1193,10 @@ export function createCaptureControls(doc = document, win = window) {
               ? overlapping[0]
               : previous.find(candidate => !usedFallback.has(candidate.id) && candidate.label === section.label && candidate.nodes.every(node => !node.isConnected));
             id = old?.id || `section-node-${nextNodeId++}`;
-            nodeIds.set(anchor, id);
             if (old) usedFallback.add(old.id);
           }
         }
-        if (!nodeIds.has(anchor)) nodeIds.set(anchor, id);
+        nodeIds.set(anchor, id);
         return { ...section, id };
       });
       sectionMediaNodes.clear();
@@ -1240,14 +1239,16 @@ export function createCaptureControls(doc = document, win = window) {
       if (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType === 1 && node.matches?.(`.${HEADER_CLASS},[${OWNED}]`))) return false;
       return true;
     });
-    if (relevant.some(record => record.type !== 'attributes' || record.attributeName === 'data-turn-activity-spacer')) retained?.sync(relevant);
-    if (relevant.some(record => record.type !== 'attributes')) scheduleRefresh();
+    if (relevant.some(record => record.type !== 'attributes' || ['data-turn-key', 'data-turn-activity-spacer'].includes(record.attributeName))) {
+      retained?.sync(relevant);
+      scheduleRefresh();
+    }
     // React rewrites className on re-render, dropping our collapsed class; put it back.
     // ponytail: add() of an already-present class emits no mutation, so this cannot loop; only the stripped node is touched.
     for (const record of relevant) if (record.type === 'attributes' && shouldCollapse.has(record.target) && !record.target.classList.contains(COLLAPSED_CLASS)) record.target.classList.add(COLLAPSED_CLASS);
     if (relevant.length) scheduleDock();
   });
-  observer.observe(doc.documentElement || doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-turn-activity-spacer'] });
+  observer.observe(doc.documentElement || doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-turn-key', 'data-turn-activity-spacer'] });
   const onRoute = scheduleRefresh;
   doc.addEventListener('scroll', scheduleActiveSection, true);
   doc.addEventListener('scroll', scheduleDock, true);

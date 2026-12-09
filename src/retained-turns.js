@@ -26,6 +26,11 @@ export function retainChatGptTurns(doc) {
     return copy;
   }
 
+  function activityText(node) {
+    const saved = snapshots.get(node);
+    return saved?.key === node.closest('[data-turn-key]')?.dataset.turnKey ? saved?.text : undefined;
+  }
+
   function sync(records = []) {
     if (route !== doc.URL) { clear(); records = []; }
     const mounted = new Set();
@@ -45,10 +50,14 @@ export function retainChatGptTurns(doc) {
         snapshots.delete(slot);
         continue;
       }
-      const text = [...turn.querySelectorAll('[data-user-message-bubble],[data-markdown-text-style="assistant-message"],[data-turn-activity-spacer]')]
-        .filter(node => node.getClientRects().length && !node.parentElement.closest('[data-markdown-text-style="assistant-message"]'))
-        .map(node => node.hasAttribute('data-turn-activity-spacer') ? snapshots.get(node) : node.innerText)
-        .filter(Boolean).join('\n\n');
+      const previous = snapshots.get(slot);
+      let text = previous?.text;
+      if (previous?.key !== key || records.some(record => slot.contains(record.target))) {
+        text = [...turn.querySelectorAll('[data-user-message-bubble],[data-markdown-text-style="assistant-message"],[data-turn-activity-spacer]')]
+          .filter(node => node.getClientRects().length && !node.parentElement.closest('[data-markdown-text-style="assistant-message"]'))
+          .map(node => node.hasAttribute('data-turn-activity-spacer') ? activityText(node) : node.innerText)
+          .filter(Boolean).join('\n\n');
+      }
       snapshots.set(slot, { list, key, top, height: rect.height, text });
     }
     function hasReservedSpace({ list, top, height }) {
@@ -56,7 +65,7 @@ export function retainChatGptTurns(doc) {
         && !occupied.get(list)?.some(live => live.bottom > top + 1 && live.top < top + height - 1);
     }
     for (const [key, copy] of copies) {
-      const restored = typeof key === 'string' ? mounted.has(key) : !key.hasAttribute('data-turn-activity-spacer');
+      const restored = typeof key === 'string' ? mounted.has(key) : !key.hasAttribute('data-turn-activity-spacer') || !activityText(key);
       if (restored || !copy.isConnected || (positions.has(copy) && !hasReservedSpace(positions.get(copy)))) {
         copy.remove();
         copies.delete(key);
@@ -65,7 +74,7 @@ export function retainChatGptTurns(doc) {
     for (const record of records) {
       if (record.type !== 'childList') continue;
       for (const slot of record.removedNodes) {
-        if (!slot.matches?.(rowSelector) || slot.isConnected) continue;
+        if (!slot.matches?.(rowSelector) || slot.isConnected || slot.querySelector('.idea-capture-section-collapsed')) continue;
         const saved = snapshots.get(slot);
         if (!saved || mounted.has(saved.key) || !saved.list.isConnected || !saved.list.contains(record.target) || !hasReservedSpace(saved)) continue;
         const copy = show(saved.key, saved.list, saved.text);
@@ -76,8 +85,10 @@ export function retainChatGptTurns(doc) {
       }
     }
     for (const node of doc.querySelectorAll(activitySelector)) {
-      if (node.hasAttribute('data-turn-activity-spacer')) show(node, node, snapshots.get(node));
-      else if (node.getClientRects().length) snapshots.set(node, node.innerText);
+      if (node.hasAttribute('data-turn-activity-spacer')) show(node, node, activityText(node));
+      else if ((activityText(node) === undefined || records.some(record => node.contains(record.target))) && node.getClientRects().length) {
+        snapshots.set(node, { key: node.closest('[data-turn-key]')?.dataset.turnKey, text: node.innerText });
+      }
     }
   }
 

@@ -184,3 +184,25 @@ test('widget collapses when the conversation route changes', async t => {
   await new Promise(resolve => setTimeout(resolve, 900));
   assert.equal(toggle().getAttribute('aria-expanded'), 'false');
 });
+
+test('recycling a keyed turn resets collapse and selection for the replacement', async t => {
+  const dom = page();
+  const { document } = dom.window;
+  const controls = start(t, dom);
+  controls.open();
+  const turn = document.querySelector('[data-turn-key]');
+  const original = turn.dataset.turnKey;
+  turn.querySelector('.idea-capture-section-header input').click();
+  turn.querySelector('.idea-capture-section-header button').click();
+
+  turn.dataset.turnKey = 'replacement';
+  await new Promise(resolve => dom.window.setTimeout(resolve, 250));
+  assert.equal(turn.querySelector('.idea-capture-section-header button').getAttribute('aria-expanded'), 'true');
+  assert.equal(turn.querySelector('.idea-capture-section-header input').checked, true);
+  assert.equal(controls.capture('export').sections[0].selected, true);
+
+  turn.dataset.turnKey = original;
+  const section = controls.capture('preview').sections[0];
+  assert.equal(section.selected, false);
+  assert.equal(section.collapsed, true);
+});
