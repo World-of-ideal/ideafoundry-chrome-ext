@@ -44,7 +44,7 @@ function teardownController() {
     node.classList.toggle('idea-capture-section-collapsed', priorState === 'true');
     node.removeAttribute('data-idea-capture-collapse-state');
   }
-  document.querySelectorAll('[data-idea-capture-owned="header"], [data-idea-capture-owned="style"], [data-idea-capture-owned="host"]').forEach(node => node.remove());
+  document.querySelectorAll('[data-idea-capture-owned="retained-text"], [data-idea-capture-owned="header"], [data-idea-capture-owned="style"], [data-idea-capture-owned="host"]').forEach(node => node.remove());
 }
 
 async function boot() {
@@ -77,7 +77,7 @@ async function boot() {
         node.classList.toggle('idea-capture-section-collapsed', priorState === 'true');
         node.removeAttribute('data-idea-capture-collapse-state');
       }
-      document.querySelectorAll('[data-idea-capture-owned="header"], [data-idea-capture-owned="style"], [data-idea-capture-owned="host"]').forEach(node => node.remove());
+      document.querySelectorAll('[data-idea-capture-owned="retained-text"], [data-idea-capture-owned="header"], [data-idea-capture-owned="style"], [data-idea-capture-owned="host"]').forEach(node => node.remove());
       installCollapseStyle(document);
       globalThis.__ideaCaptureController = createCaptureControls(document, window);
       globalThis.__ideaCaptureControllerVersion = version;

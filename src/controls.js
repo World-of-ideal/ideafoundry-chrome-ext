@@ -1,3 +1,4 @@
+import { retainChatGptTurns } from './retained-turns.js';
 import { chatGptConversationRoot, classHint, extractConversation, isCollapsibleCodePanel, isReadOnlyCodeSurface } from './extract.js';
 import { collectDiagnostics } from './diagnostics.js';
 import { markdown, chooseProject } from './shared.js';
@@ -399,6 +400,7 @@ export function createCaptureControls(doc = document, win = window) {
       render();
       return;
     }
+    if (body.hidden) return;
     const section = sectionAtMarginPoint(event);
     if (!section) return;
     event.preventDefault();
@@ -557,6 +559,9 @@ export function createCaptureControls(doc = document, win = window) {
       ));
     if (section.collapseNodes?.length) {
       const targets = section.collapseNodes.filter(safeCollapseNode);
+      for (const node of section.nodes) {
+        if (!targets.some(target => target.contains(node)) && safeCollapseNode(node)) targets.push(node);
+      }
       return targets.filter(target => !targets.some(ancestor => ancestor !== target && ancestor.contains(target)));
     }
     const targets = new Set();
@@ -1160,6 +1165,7 @@ export function createCaptureControls(doc = document, win = window) {
     try {
       const nextRoute = win.location.href;
       if (route !== nextRoute) {
+        retained?.sync();
         restoreClasses();
         for (const header of headers.values()) header.remove(); headers.clear();
         selected.clear(); collapsed.clear(); shouldCollapse.clear(); sections = []; sectionMediaNodes.clear(); activeSectionId = null; preserveActiveSection = false; cachedContentBounds = null; geometryRoot = null; route = nextRoute;
@@ -1187,11 +1193,10 @@ export function createCaptureControls(doc = document, win = window) {
               ? overlapping[0]
               : previous.find(candidate => !usedFallback.has(candidate.id) && candidate.label === section.label && candidate.nodes.every(node => !node.isConnected));
             id = old?.id || `section-node-${nextNodeId++}`;
-            nodeIds.set(anchor, id);
             if (old) usedFallback.add(old.id);
           }
         }
-        if (!nodeIds.has(anchor)) nodeIds.set(anchor, id);
+        nodeIds.set(anchor, id);
         return { ...section, id };
       });
       sectionMediaNodes.clear();
@@ -1224,6 +1229,7 @@ export function createCaptureControls(doc = document, win = window) {
     } finally { refreshing = false; }
   }
   function scheduleRefresh() { clearTimeout(timer); timer = win.setTimeout(refresh, 160); }
+  const retained = isChatGptPage() ? retainChatGptTurns(doc) : null;
   const observer = new win.MutationObserver(records => {
     // SPAs may remove the extension host during a body/composer rebuild. The
     // controller and observers survive, so reattach the same shadow host.
@@ -1233,13 +1239,16 @@ export function createCaptureControls(doc = document, win = window) {
       if (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType === 1 && node.matches?.(`.${HEADER_CLASS},[${OWNED}]`))) return false;
       return true;
     });
-    if (relevant.some(record => record.type !== 'attributes')) scheduleRefresh();
+    if (relevant.some(record => record.type !== 'attributes' || ['data-turn-key', 'data-turn-activity-spacer'].includes(record.attributeName))) {
+      retained?.sync(relevant);
+      scheduleRefresh();
+    }
     // React rewrites className on re-render, dropping our collapsed class; put it back.
     // ponytail: add() of an already-present class emits no mutation, so this cannot loop; only the stripped node is touched.
     for (const record of relevant) if (record.type === 'attributes' && shouldCollapse.has(record.target) && !record.target.classList.contains(COLLAPSED_CLASS)) record.target.classList.add(COLLAPSED_CLASS);
     if (relevant.length) scheduleDock();
   });
-  observer.observe(doc.documentElement || doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  observer.observe(doc.documentElement || doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-turn-key', 'data-turn-activity-spacer'] });
   const onRoute = scheduleRefresh;
   doc.addEventListener('scroll', scheduleActiveSection, true);
   doc.addEventListener('scroll', scheduleDock, true);
@@ -1291,7 +1300,7 @@ export function createCaptureControls(doc = document, win = window) {
   return { capture, refresh, open, destroy() {
     if (destroyed) return;
     destroyed = true;
-    observer.disconnect(); win.clearTimeout(timer); win.clearInterval(routePoll);
+    observer.disconnect(); retained?.clear(); win.clearTimeout(timer); win.clearInterval(routePoll);
     win.removeEventListener('popstate', onRoute); win.removeEventListener('hashchange', onRoute);
     doc.removeEventListener('change', onDocChange); doc.removeEventListener('click', onDocClick, true);
     doc.removeEventListener('scroll', scheduleActiveSection, true); win.removeEventListener('resize', onResize);
@@ -1331,6 +1340,8 @@ export function installCollapseStyle(doc = document) {
     style.setAttribute(OWNED, 'style');
     style.textContent = `.${COLLAPSED_CLASS}{display:none!important}
       .idea-capture-section-header{box-sizing:border-box;display:flex;align-items:center;gap:9px;width:min(100%,720px);min-height:38px;padding:6px 9px;margin:7px auto;background:#f4f6f0;border:1px solid #d5dfd5;border-radius:5px;color:#293b30;font:12px/1.4 "Avenir Next","Trebuchet MS",sans-serif;position:relative;box-shadow:0 1px 2px #10251c0a}
+      [data-virtualized-turn]:has(> [data-turn-key] > .idea-capture-section-header){height:auto!important;min-height:0!important;contain:none!important;overflow:visible!important}
+      [data-virtualized-turn-content]{content-visibility:visible!important}
       /* In a virtualized turn the header is the measured box and margins would collapse through the turn: the gap is padding, the card is a ::before inset by it (same look as the base header). */
       [data-turn-key]>.idea-capture-section-header{margin:0 auto;min-height:52px;padding:14px 10px;border:0;border-radius:0;background:none;box-shadow:none;isolation:isolate}
       [data-turn-key]>.idea-capture-section-header::before{content:"";position:absolute;inset:7px 0;z-index:-1;box-sizing:border-box;background:#f4f6f0;border:1px solid #d5dfd5;border-radius:5px;box-shadow:0 1px 2px #10251c0a}
