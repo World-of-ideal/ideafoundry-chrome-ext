@@ -206,3 +206,41 @@ test('recycling a keyed turn resets collapse and selection for the replacement',
   assert.equal(section.selected, false);
   assert.equal(section.collapsed, true);
 });
+
+for (const keyed of [0, 1, 3]) test(`ChatGPT class bubbles keep independent controls through refresh (keyed: ${keyed})`, async t => {
+  const rows = [1, 2, 3].map(i => `<div ${i <= keyed ? `data-turn-key="turn-${i}"` : ''}>
+    <div class="group/user-message"><div class="bg-user-message text-user-message"><div class="text-size-chat whitespace-pre-wrap">Prompt ${i}</div></div></div>
+    <div class="group flex min-w-0 flex-col"><div class="[--entity-prose-inset:0px]" ${keyed && i === 1 ? 'data-markdown-text-style="assistant-message"' : ''}><p>Reply ${i}</p></div></div>
+  </div>`).join('');
+  const dom = new JSDOM(`<main><header class="shell-header-controls"></header><div>${rows}</div>${composer}</main>`, { url: 'https://chatgpt.com/c/branch', pretendToBeVisual: true });
+  const { document } = dom.window;
+  const controls = start(t, dom);
+  controls.open();
+  const widget = document.querySelector('[data-idea-capture-owned="host"]').shadowRoot;
+  const click = action => widget.querySelector(`[data-action="${action}"]`).click();
+  assert.equal(widget.querySelectorAll('.row').length, 3);
+  assert.equal(widget.querySelector('[data-preview-text]').textContent, '');
+  click('collapse-all');
+  controls.refresh();
+  const headers = [...document.querySelectorAll('.idea-capture-section-header')];
+  assert.equal(headers.length, 3);
+  assert.ok(headers.every(header => !header.closest('.idea-capture-section-collapsed')));
+  const replies = [...document.querySelectorAll('main p')].filter(p => p.textContent.startsWith('Reply'));
+  const hidden = () => replies.map(p => !!p.closest('.idea-capture-section-collapsed'));
+  assert.deepEqual(hidden(), [true, true, true]);
+  headers[1].querySelector('button').click();
+  assert.deepEqual(hidden(), [true, false, true]);
+  click('expand-all');
+  assert.deepEqual(hidden(), [false, false, false]);
+  click('select-none');
+  widget.querySelectorAll('.row input')[1].click();
+  assert.deepEqual(controls.capture('export').messages.map(m => m.markdown), ['Prompt 2', 'Reply 2']);
+  const preview = widget.querySelector('details');
+  const opened = new Promise(resolve => preview.addEventListener('toggle', resolve, { once: true }));
+  preview.open = true;
+  await opened;
+  assert.match(preview.textContent, /Reply 2/);
+  assert.doesNotMatch(preview.textContent, /Reply 1/);
+  click('select-all');
+  assert.match(preview.textContent, /Reply 1/);
+});

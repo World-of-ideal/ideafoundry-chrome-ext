@@ -148,7 +148,7 @@ function chatGptClassTurns(root) {
   // the message boundary in that layout, so convert it once and let export
   // cleanup remove its controls and hidden branches.
   add('[class*="agent-turn"], [class*="assistant-turn"]', 'assistant');
-  add('.markdown, .prose', 'assistant');
+  add('.markdown, .prose, [data-markdown-text-style="assistant-message"]', 'assistant');
   return result;
 }
 
@@ -301,7 +301,7 @@ function sectionCollapseNodes(section, root, sections) {
     let pathNode = source;
     for (let parent = source.parentElement; parent && root.contains(parent); pathNode = parent, parent = parent.parentElement) {
       for (const sibling of parent.children) {
-        if (sibling === pathNode || !(pathNode.compareDocumentPosition(sibling) & 4)) continue;
+        if (sibling === pathNode || sibling.matches('[data-idea-capture-control],[data-idea-capture-owned]') || !(pathNode.compareDocumentPosition(sibling) & 4)) continue;
         if (nextIdentity && (sibling === nextIdentity ||
             (sibling.compareDocumentPosition(nextIdentity) & 2))) continue;
         if (isPresentationBranch(sibling) || hasMeaningfulContent(sibling) || sibling.matches?.('pre,code') || sibling.querySelector?.('pre,code')) {
@@ -372,18 +372,31 @@ const GENERIC_TITLES = /^(chatgpt|claude|gemini|new chat|new conversation)$/i;
 const cleanTitle = text => (text || '').replace(/[\s\u00a0]+/g, ' ').replace(/[\s⌄⌃▾▼˅∨›>]+$/u, '').trim();
 // Site-visible top-level title: active sidebar link / header title, then doc.title minus provider suffix.
 export function conversationTitle(doc, provider, url = '') {
-  let path = ''; try { path = new URL(url, 'https://x.invalid').pathname; } catch {}
-  const bySelector = selectors => { for (const selector of selectors) { try { for (const node of doc.querySelectorAll(selector)) { const text = cleanTitle(node.textContent); if (text && !GENERIC_TITLES.test(text)) return text; } } catch {} } return ''; };
+  let page;
+  try { page = new URL(url, 'https://x.invalid'); } catch {}
+  const path = page?.pathname || '';
+  const id = provider === 'ChatGPT' && path.match(/\/c\/([^/]+)\/?$/)?.[1];
+  const valid = text => text && !GENERIC_TITLES.test(text) && !(id && [id, 'c-' + id, '/c/' + id].includes(text));
+  if (id) {
+    for (const link of doc.querySelectorAll('nav a[href], aside a[href], [role="navigation"] a[href], a[href][aria-current], a[href][data-active]')) {
+      let target;
+      try { target = new URL(link.getAttribute('href'), page); } catch { continue; }
+      if (target.origin !== page.origin || !target.pathname.replace(/\/$/, '').endsWith('/c/' + id)) continue;
+      const text = cleanTitle(link.textContent);
+      if (valid(text)) return text;
+    }
+  }
+  const bySelector = selectors => { for (const selector of selectors) { try { for (const node of doc.querySelectorAll(selector)) { const text = cleanTitle(node.textContent); if (valid(text)) return text; } } catch {} } return ''; };
   const active = path && path !== '/' ? [`nav a[href$="${path}"]`, `a[href$="${path}"][aria-current]`, `a[href$="${path}"][data-active]`] : [];
   const sources = {
-    ChatGPT: [...active, 'nav a[aria-current="page"]', '[data-testid="conversation-title"]', '#page-header button', 'header button[aria-haspopup="menu"]'],
+    ChatGPT: [...(id ? [] : [...active, 'nav a[aria-current="page"]']), '[data-testid="conversation-title"]', 'header.shell-header-controls h1', '#page-header button', 'header button[aria-haspopup="menu"]'],
     Claude: ['[data-testid="chat-title-button"]', ...active, 'header [data-testid="chat-title"]'],
     Gemini: [...active, '.conversation.selected', '[data-test-id="conversation"][aria-selected="true"]', '.conversation-title'],
   }[provider] || [];
   const found = bySelector(sources);
   if (found) return found;
   const fromDoc = cleanTitle((doc.title || '').replace(/\s*[-|–]\s*(ChatGPT|Claude|Gemini)\s*$/i, ''));
-  return fromDoc && !GENERIC_TITLES.test(fromDoc) ? fromDoc : 'Conversation';
+  return valid(fromDoc) ? fromDoc : 'Conversation';
 }
 export function extractConversation(doc = document, url = location.href, options = {}) {
   const host = new URL(url).hostname;
@@ -814,7 +827,8 @@ export function extractConversation(doc = document, url = location.href, options
     provider = 'ChatGPT';
     const root = chatGptConversationRoot(doc);
     const keyed = chatGptKeyedTurns(root);
-    if (keyed.length) candidates = keyed;
+    // A keyed reply alone must not suppress the class-based prompts on a branched thread.
+    if (keyed.length && (keyed.some(candidate => candidate.role === 'user') || !root.querySelector(chatGptUserBubbleSelector))) candidates = keyed;
     else {
     candidates = [...root.querySelectorAll('[data-message-author-role]')]
       .filter(node => !isInSidebar(node))

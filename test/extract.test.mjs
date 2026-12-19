@@ -637,6 +637,15 @@ test('ChatGPT sidebar/header title beats generic doc.title', () => {
   assert.equal(titled('ChatGPT', '<nav><a href="/c/1">Other</a><a href="/c/123">Real-time Gene Activation</a></nav><main><div data-message-author-role="user">x</div></main>', 'https://chatgpt.com/c/123'), 'Real-time Gene Activation');
   assert.equal(titled('ChatGPT', '<header><button aria-haspopup="menu">Real-time Gene Activation ⌄</button></header><main><div data-message-author-role="user">x</div></main>', 'https://chatgpt.com/c/123'), 'Real-time Gene Activation');
 });
+test('ChatGPT branched conversation title ignores IDs and matches project links with query or hash', () => {
+  const url = 'https://chatgpt.com/c/abc123';
+  const main = '<main><div class="bg-user-message">Question</div></main>';
+  const sidebar = '<nav><a aria-current="page" href="/c/parent">Original</a><a href="/g/project/c/abc123?model=x#turn">Branch title</a></nav>';
+  assert.match(filename(titled('abc123 - ChatGPT', sidebar + main, url), 'md'), /^Branch title - /);
+  assert.equal(titled('Useful fallback - ChatGPT', '<nav><a href="/c/abc123">abc123</a></nav>' + main, url), 'Useful fallback');
+  assert.equal(titled('abc123', '<header class="shell-header-controls"><button>Share</button><h1>My branch</h1></header>' + main, url), 'My branch');
+  assert.equal(titled('abc123 - ChatGPT', main, url), 'Conversation');
+});
 test('Claude header title wins; generic fallbacks', () => {
   assert.equal(titled('Claude', '<header><button data-testid="chat-title-button">My Claude Chat</button></header><div data-testid="user-message">x</div>', 'https://claude.ai/chat/abc'), 'My Claude Chat');
   assert.equal(titled('Stale - ChatGPT', '<main><div data-message-author-role="user">x</div></main>', 'https://chatgpt.com/c/123'), 'Stale');
