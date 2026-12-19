@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use the active ChatGPT branch title for downloads. Keep section controls visible after refresh, recognize partially labelled turns, and defer Markdown conversion until preview or export.
+
 - Fix section collapse and expansion in fixed-height ChatGPT rows. Keep previously displayed message text readable in the space ChatGPT reserves while scrolling.
 
 - Export source-backed React/HTML artifact previews as isolated, self-contained HTML with inline CSS/JavaScript and embedded resources; include packaged React, React DOM, Lucide, and Recharts runtimes.

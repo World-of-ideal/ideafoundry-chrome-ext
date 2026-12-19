@@ -188,14 +188,17 @@ export function createCaptureControls(doc = document, win = window) {
     captureStatus.classList.toggle('is-error', tone === 'error');
     captureStatus.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+  let metadata;
+  preview.addEventListener('toggle', updateMetadata);
   function updateMetadata() {
     try {
-      const conversation = capture('preview', false);
-      title.textContent = conversation.title || 'Conversation capture';
-      summary.textContent = `${conversation.provider} · ${conversation.messages.length} messages · ${sections.filter(section => selected.get(section.id) !== false).length} of ${sections.length} sections`;
-      warning.textContent = conversation.warning || '';
-      preview.hidden = !conversation.messages.length;
-      previewText.textContent = markdown(conversation);
+      const included = sections.filter(section => selected.get(section.id) !== false);
+      const messages = included.reduce((sum, section) => sum + section.messageCount, 0);
+      title.textContent = metadata?.title || 'Conversation capture';
+      summary.textContent = metadata ? `${metadata.provider} · ${messages} messages · ${included.length} of ${sections.length} sections` : '';
+      warning.textContent = metadata?.warning || '';
+      preview.hidden = !messages;
+      previewText.textContent = preview.open && messages ? markdown(capture('preview', false)) : '';
     } catch (error) {
       title.textContent = 'Conversation capture';
       summary.textContent = 'The page is ready for another detection attempt.';
@@ -438,7 +441,7 @@ export function createCaptureControls(doc = document, win = window) {
     const activeKind = active?.matches?.('input') ? 'input' : active?.matches?.('button[data-section-id]') ? 'button' : null;
     const currentIds = new Set(sections.map(section => section.id));
     for (const row of [...list.children]) if (!currentIds.has(row.dataset.sectionId)) row.remove();
-    for (const section of sections) {
+    for (const [index, section] of sections.entries()) {
       let row = [...list.children].find(child => child.dataset.sectionId === section.id);
       if (!row) {
         row = doc.createElement('div'); row.className = 'row'; row.dataset.sectionId = section.id;
@@ -459,7 +462,7 @@ export function createCaptureControls(doc = document, win = window) {
       if (button.textContent !== buttonText) button.textContent = buttonText;
       button.setAttribute('aria-expanded', String(!collapsed.get(section.id)));
       button.setAttribute('aria-label', `${buttonText} section: ${section.label}`);
-      list.append(row);
+      if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
     }
     syncHeaders();
     applyCollapse();
@@ -1174,6 +1177,7 @@ export function createCaptureControls(doc = document, win = window) {
       }
       const previous = sections;
       const discovery = extractConversation(doc, nextRoute, { includeNodes: true, includeMarkdown: false });
+      metadata = { title: discovery.title, provider: discovery.provider, warning: discovery.warning };
       geometryRoot = isChatGptPage() ? chatGptConversationRoot(doc) : doc.querySelector('[role="main"]') || doc.querySelector('main');
       emptyMessage = 'No conversation messages found yet. If the conversation is still loading, retry in a moment.';
       const usedFallback = new Set();
@@ -1223,6 +1227,7 @@ export function createCaptureControls(doc = document, win = window) {
     } catch (error) {
       restoreClasses();
       sections = [];
+      metadata = null;
       activeSectionId = null;
       emptyMessage = error?.message || 'No conversation messages found yet. Retry detection after the page finishes loading.';
       render();
@@ -1322,6 +1327,7 @@ export function createCaptureControls(doc = document, win = window) {
     empty.removeEventListener('click', onEmptyClick);
     captureActions.removeEventListener('click', onCaptureClick);
     captureActions.removeEventListener('change', onFormatChange);
+    preview.removeEventListener('toggle', updateMetadata);
     list.removeEventListener('change', onListChange); list.removeEventListener('click', onListClick);
     restoreClasses();
     for (const header of headers.values()) header.remove(); headers.clear();
