@@ -104,12 +104,11 @@ function chatGptKeyedTurns(root) {
   const result = [];
   for (const turn of root.querySelectorAll('[data-turn-key]')) {
     if (isInSidebar(turn) || !isVisibleConversationNode(turn)) continue;
-    const bubble = turn.querySelector('[data-user-message-bubble]') || turn.querySelector(chatGptUserBubbleSelector);
+    const bubble = turn.querySelector('[data-user-message-bubble]');
     const user = bubble?.closest('[data-chatgpt-search-unit-key$=":user"]') || bubble || turn.querySelector('[data-content-search-unit-key$=":user"]');
     if (user && hasMeaningfulContent(user)) result.push({ node: user, role: 'user' });
     let replies = [...turn.querySelectorAll('[data-markdown-text-style="assistant-message"]')];
     if (!replies.length) replies = [...turn.querySelectorAll('[data-content-search-unit-key$=":assistant"]')];
-    if (user && !replies.length) result.push(...chatGptSiblingContent(user, turn, [user], []));
     for (const reply of replies) if (isVisibleConversationNode(reply) && hasMeaningfulContent(reply)) result.push({ node: reply, role: 'assistant' });
   }
   return result;
@@ -149,7 +148,7 @@ function chatGptClassTurns(root) {
   // the message boundary in that layout, so convert it once and let export
   // cleanup remove its controls and hidden branches.
   add('[class*="agent-turn"], [class*="assistant-turn"]', 'assistant');
-  add('.markdown, .prose', 'assistant');
+  add('.markdown, .prose, [data-markdown-text-style="assistant-message"]', 'assistant');
   return result;
 }
 
@@ -828,10 +827,9 @@ export function extractConversation(doc = document, url = location.href, options
     provider = 'ChatGPT';
     const root = chatGptConversationRoot(doc);
     const keyed = chatGptKeyedTurns(root);
-    if (keyed.length) {
-      candidates = keyed;
-      unlabeledChatGptTurns = keyed.some(candidate => candidate.role === 'message');
-    } else {
+    // A keyed reply alone must not suppress the class-based prompts on a branched thread.
+    if (keyed.length && (keyed.some(candidate => candidate.role === 'user') || !root.querySelector(chatGptUserBubbleSelector))) candidates = keyed;
+    else {
     candidates = [...root.querySelectorAll('[data-message-author-role]')]
       .filter(node => !isInSidebar(node))
       .filter(isVisibleConversationNode)

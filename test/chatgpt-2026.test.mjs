@@ -207,8 +207,8 @@ test('recycling a keyed turn resets collapse and selection for the replacement',
   assert.equal(section.collapsed, true);
 });
 
-for (const keyed of [false, true]) test(`ChatGPT class bubbles keep independent controls through refresh (keyed: ${keyed})`, async t => {
-  const rows = [1, 2, 3].map(i => `<div ${keyed ? `data-turn-key="turn-${i}"` : ''}>
+for (const keyed of [0, 1, 3]) test(`ChatGPT class bubbles keep independent controls through refresh (keyed: ${keyed})`, async t => {
+  const rows = [1, 2, 3].map(i => `<div ${i <= keyed ? `data-turn-key="turn-${i}"` : ''}>
     <div class="group/user-message"><div class="bg-user-message text-user-message"><div class="text-size-chat whitespace-pre-wrap">Prompt ${i}</div></div></div>
     <div class="group flex min-w-0 flex-col"><div class="[--entity-prose-inset:0px]" ${keyed && i === 1 ? 'data-markdown-text-style="assistant-message"' : ''}><p>Reply ${i}</p></div></div>
   </div>`).join('');
